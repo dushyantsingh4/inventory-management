@@ -3,6 +3,7 @@ package user
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"inventory-management/internal/password"
 	"inventory-management/internal/token"
 	"inventory-management/internal/validator"
@@ -40,13 +41,19 @@ func (h *Handler) RegisterUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// TODO: add maxbytes custom validator in package
+	if len(registerRequest.Password) > 72 {
+		http.Error(w, "Password length is to much", http.StatusUnprocessableEntity)
+		return
+	}
+
 	exists, err := h.repo.EmailExists(
 		r.Context(),
 		registerRequest.Email,
 	)
 
 	if err != nil {
-		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		http.Error(w, "Internal Server Error while fetching email", http.StatusInternalServerError)
 		return
 	}
 
@@ -56,12 +63,6 @@ func (h *Handler) RegisterUser(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// TODO: check invitation code
-
-	// TODO: add maxbytes custom validator in package
-	if len(registerRequest.Password) > 72 {
-		http.Error(w, "Password length is to much", http.StatusUnprocessableEntity)
-		return
-	}
 
 	passwordHash, err := password.Hash(registerRequest.Password)
 
@@ -75,6 +76,7 @@ func (h *Handler) RegisterUser(w http.ResponseWriter, r *http.Request) {
 		Username:     registerRequest.Username,
 		Email:        registerRequest.Email,
 		PasswordHash: passwordHash,
+		// TODO: add role after checking from invitation
 	}
 
 	err = h.repo.Register(
@@ -101,6 +103,16 @@ func (h *Handler) RegisterUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	accessToken, err := h.tokens.GenerateAccessToken(
+		fmt.Sprint(newUser.ID),
+		string(newUser.Role),
+	)
+
+	if err != nil {
+		slog.Error("Failed to generate access token:", "error", err)
+		http.Error(w, "Account created. Please log in", http.StatusCreated)
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 
@@ -108,10 +120,14 @@ func (h *Handler) RegisterUser(w http.ResponseWriter, r *http.Request) {
 		"success": true,
 		"message": "User registered successfully",
 		"data": map[string]any{
-			"id":       newUser.ID,
-			"username": newUser.Username,
-			"email":    newUser.Email,
-			"role":     newUser.Role,
+			"user": map[string]any{
+				"id":       newUser.ID,
+				"username": newUser.Username,
+				"email":    newUser.Email,
+			},
+			"accessToken": accessToken,
+			"tokenType":   "Bearer",
+			"expires_in":  int(token.AccessTokenTTL.Seconds()),
 		},
 	})
 }
