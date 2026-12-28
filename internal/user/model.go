@@ -19,7 +19,3 @@ type User struct {
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 }
-
-func CheckEmail(email string) {
-
-}

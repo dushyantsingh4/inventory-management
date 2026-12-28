@@ -50,7 +50,7 @@ func (m *Manager) GenerateAccessToken(
 	}
 
 	token := jwt.NewWithClaims(
-		jwt.SigningMethodES256,
+		jwt.SigningMethodHS256,
 		claims,
 	)
 

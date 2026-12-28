@@ -7,6 +7,7 @@ import (
 	"inventory-management/internal/password"
 	"inventory-management/internal/token"
 	"inventory-management/internal/validator"
+	"log"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -124,6 +125,68 @@ func (h *Handler) RegisterUser(w http.ResponseWriter, r *http.Request) {
 				"id":       newUser.ID,
 				"username": newUser.Username,
 				"email":    newUser.Email,
+			},
+			"accessToken": accessToken,
+			"tokenType":   "Bearer",
+			"expires_in":  int(token.AccessTokenTTL.Seconds()),
+		},
+	})
+}
+
+func (h *Handler) LoginUser(w http.ResponseWriter, r *http.Request) {
+	var loginRequest LoginRequest
+
+	if err := json.NewDecoder(r.Body).Decode(&loginRequest); err != nil {
+		slog.Warn("Failed to decode registration request", "error", err, "method", r.Method, "path", r.URL.Path)
+		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
+
+	loginRequest.Email = strings.TrimSpace(loginRequest.Email)
+
+	if err := validator.Validate(loginRequest); err != nil {
+		log.Println(err)
+		http.Error(w, "validation failed", http.StatusUnprocessableEntity)
+		return
+	}
+
+	user, err := h.repo.FindUserByEmail(r.Context(), loginRequest.Email)
+
+	if err != nil {
+		slog.Error("Error while fetching user:", "error", err, "method", r.Method, "path", r.URL.Path)
+		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		return
+	}
+
+	if user.PasswordHash == "" {
+		http.Error(w, "User not found with this email", http.StatusUnprocessableEntity)
+	}
+
+	if err := password.Verify(loginRequest.Password, user.PasswordHash); err != nil {
+		http.Error(w, "Invalid Credentials", http.StatusUnauthorized)
+		return
+	}
+
+	accessToken, err := h.tokens.GenerateAccessToken(
+		fmt.Sprint(user.ID),
+		string(user.Role),
+	)
+
+	if err != nil {
+		slog.Error("Failed to generate access token:", "error", err)
+		http.Error(w, "Unable to log in! Please try again later", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]any{
+		"success": true,
+		"message": "User registered successfully",
+		"data": map[string]any{
+			"user": map[string]any{
+				"id":       user.ID,
+				"username": user.Username,
+				"email":    user.Email,
 			},
 			"accessToken": accessToken,
 			"tokenType":   "Bearer",

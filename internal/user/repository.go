@@ -38,6 +38,23 @@ func (repo *Repository) EmailExists(ctx context.Context, email string) (bool, er
 	return exists, err
 }
 
+func (repo *Repository) FindUserByEmail(ctx context.Context, email string) (User, error) {
+	var user User
+	query := `SELECT * FROM users WHERE email = $1`
+
+	err := repo.db.QueryRow(ctx, query, email).Scan(
+		&user.ID,
+		&user.Username,
+		&user.Email,
+		&user.PasswordHash,
+		&user.Role,
+		&user.CreatedAt,
+		&user.UpdatedAt,
+	)
+
+	return user, err
+}
+
 func (repo *Repository) Register(
 	ctx context.Context,
 	user *User,

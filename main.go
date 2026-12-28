@@ -40,12 +40,8 @@ func main() {
 
 	userHandler := user.NewHandler(userRepo, tokenManager)
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /login", userLogin)
+	mux.HandleFunc("POST /login", userHandler.LoginUser)
 	mux.HandleFunc("POST /register", userHandler.RegisterUser)
 	log.Println("Server started on port: 8080")
 	log.Fatal(http.ListenAndServe(":8080", mux))
-}
-
-func userLogin(w http.ResponseWriter, r *http.Request) {
-	// data, err := json.NewDecoder(r.Body).Decode("username")
 }
