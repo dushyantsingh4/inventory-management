@@ -2,6 +2,7 @@ package main
 
 import (
 	"inventory-management/internal/database"
+	"inventory-management/internal/middleware"
 	"inventory-management/internal/token"
 	"inventory-management/internal/user"
 	"log"
@@ -39,9 +40,12 @@ func main() {
 	}
 
 	userHandler := user.NewHandler(userRepo, tokenManager)
+	authMiddleware := middleware.NewAuthMiddleware(tokenManager)
 	mux := http.NewServeMux()
+	mux.Handle("GET /me", authMiddleware.Authenticate(http.HandlerFunc(userHandler.GetMe)))
 	mux.HandleFunc("POST /login", userHandler.LoginUser)
 	mux.HandleFunc("POST /register", userHandler.RegisterUser)
+	handler := middleware.Logger(mux)
 	log.Println("Server started on port: 8080")
-	log.Fatal(http.ListenAndServe(":8080", mux))
+	log.Fatal(http.ListenAndServe(":8080", handler))
 }

@@ -16,7 +16,9 @@ type Manager struct {
 }
 
 type Claims struct {
-	Role string `json:"role"`
+	Name  string `json:"name"`
+	Email string `json:"email"`
+	Role  string `json:"role"`
 	jwt.RegisteredClaims
 }
 
@@ -34,12 +36,16 @@ func NewManager(secret string) (*Manager, error) {
 
 func (m *Manager) GenerateAccessToken(
 	userID string,
+	username string,
+	email string,
 	role string,
 ) (string, error) {
 	now := time.Now()
 
 	claims := Claims{
-		Role: role,
+		Name:  username,
+		Email: email,
+		Role:  role,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   userID,
 			Issuer:    os.Getenv("APP_NAME"),
@@ -55,4 +61,30 @@ func (m *Manager) GenerateAccessToken(
 	)
 
 	return token.SignedString(m.secret)
+}
+
+func (m *Manager) VerifyAccessToken(tokenString string) (*Claims, error) {
+	claims := &Claims{}
+
+	token, err := jwt.ParseWithClaims(
+		tokenString,
+		claims,
+		func(token *jwt.Token) (any, error) {
+			return m.secret, nil
+		},
+		jwt.WithValidMethods([]string{
+			jwt.SigningMethodHS256.Alg(),
+		}),
+		jwt.WithExpirationRequired(),
+	)
+
+	if err != nil {
+		return nil, err
+	}
+
+	if !token.Valid {
+		return nil, errors.New("invalid token")
+	}
+
+	return claims, nil
 }

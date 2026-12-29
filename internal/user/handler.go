@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"inventory-management/internal/middleware"
 	"inventory-management/internal/password"
 	"inventory-management/internal/token"
 	"inventory-management/internal/validator"
@@ -106,6 +107,8 @@ func (h *Handler) RegisterUser(w http.ResponseWriter, r *http.Request) {
 
 	accessToken, err := h.tokens.GenerateAccessToken(
 		fmt.Sprint(newUser.ID),
+		newUser.Username,
+		newUser.Email,
 		string(newUser.Role),
 	)
 
@@ -169,6 +172,8 @@ func (h *Handler) LoginUser(w http.ResponseWriter, r *http.Request) {
 
 	accessToken, err := h.tokens.GenerateAccessToken(
 		fmt.Sprint(user.ID),
+		user.Username,
+		user.Email,
 		string(user.Role),
 	)
 
@@ -191,6 +196,27 @@ func (h *Handler) LoginUser(w http.ResponseWriter, r *http.Request) {
 			"accessToken": accessToken,
 			"tokenType":   "Bearer",
 			"expires_in":  int(token.AccessTokenTTL.Seconds()),
+		},
+	})
+}
+
+func (h *Handler) GetMe(w http.ResponseWriter, r *http.Request) {
+	claims, ok := middleware.GetClaims(r.Context())
+	if !ok {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	log.Println(claims)
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]any{
+		"success": true,
+		"message": "Details fetched successfully",
+		"data": map[string]any{
+			"userID": claims.Subject,
+			"name":   claims.Name,
+			"email":  claims.Email,
+			"role":   claims.Role,
 		},
 	})
 }
