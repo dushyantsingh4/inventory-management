@@ -78,7 +78,6 @@ func (h *Handler) RegisterUser(w http.ResponseWriter, r *http.Request) {
 		Username:     registerRequest.Username,
 		Email:        registerRequest.Email,
 		PasswordHash: passwordHash,
-		// TODO: add role after checking from invitation
 	}
 
 	err = h.repo.Register(
@@ -109,7 +108,7 @@ func (h *Handler) RegisterUser(w http.ResponseWriter, r *http.Request) {
 		fmt.Sprint(newUser.ID),
 		newUser.Username,
 		newUser.Email,
-		string(newUser.Role),
+		newUser.Role,
 	)
 
 	if err != nil {
@@ -174,7 +173,7 @@ func (h *Handler) LoginUser(w http.ResponseWriter, r *http.Request) {
 		fmt.Sprint(user.ID),
 		user.Username,
 		user.Email,
-		string(user.Role),
+		user.Role,
 	)
 
 	if err != nil {
@@ -206,8 +205,6 @@ func (h *Handler) GetMe(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
-
-	log.Println(claims)
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{
 		"success": true,

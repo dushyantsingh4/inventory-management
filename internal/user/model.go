@@ -1,13 +1,8 @@
 package user
 
-import "time"
-
-type UserRole string
-
-const (
-	RoleAdmin   UserRole = "admin"
-	RoleManager UserRole = "manager"
-	RoleStaff   UserRole = "staff"
+import (
+	"inventory-management/internal/role"
+	"time"
 )
 
 type User struct {
@@ -15,7 +10,7 @@ type User struct {
 	Username     string `json:"username"`
 	Email        string `json:"email"`
 	PasswordHash string `json:"-"`
-	Role         UserRole
+	Role         role.UserRole
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 }

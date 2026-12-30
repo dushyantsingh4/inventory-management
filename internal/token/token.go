@@ -3,6 +3,7 @@ package token
 import (
 	"encoding/hex"
 	"errors"
+	"inventory-management/internal/role"
 	"os"
 	"time"
 
@@ -16,9 +17,9 @@ type Manager struct {
 }
 
 type Claims struct {
-	Name  string `json:"name"`
-	Email string `json:"email"`
-	Role  string `json:"role"`
+	Name  string        `json:"name"`
+	Email string        `json:"email"`
+	Role  role.UserRole `json:"role"`
 	jwt.RegisteredClaims
 }
 
@@ -38,7 +39,7 @@ func (m *Manager) GenerateAccessToken(
 	userID string,
 	username string,
 	email string,
-	role string,
+	role role.UserRole,
 ) (string, error) {
 	now := time.Now()
 
