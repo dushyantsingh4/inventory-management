@@ -20,13 +20,19 @@ func main() {
 		log.Println("no .env file loaded")
 	}
 
-	db, err := database.Connect()
+	db, err := database.Connect(os.Getenv("DB_URL"))
 
 	if err != nil {
 		log.Fatal("Database connection Failed:", err)
 	}
 
-	defer db.Close()
+	pgDB, err := db.DB()
+
+	if err != nil {
+		log.Fatal("Failed to get PG database:", err)
+	}
+
+	defer pgDB.Close()
 	log.Println("Database connected successfully")
 
 	userRepo := user.NewRepository(db)
@@ -46,5 +52,6 @@ func main() {
 	)
 	handler := middleware.Logger(mux)
 	log.Println("Server started on port: 8080")
+	// add graceful shutdown
 	log.Fatal(http.ListenAndServe(":8080", handler))
 }

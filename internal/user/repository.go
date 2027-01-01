@@ -5,9 +5,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"inventory-management/internal/role"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 var (
@@ -16,42 +17,28 @@ var (
 )
 
 type Repository struct {
-	db *pgxpool.Pool
+	db *gorm.DB
 }
 
-func NewRepository(db *pgxpool.Pool) *Repository {
+type invitationResult struct {
+	Role role.UserRole
+}
+
+func NewRepository(db *gorm.DB) *Repository {
 	return &Repository{
 		db: db,
 	}
 }
 
 func (repo *Repository) EmailExists(ctx context.Context, email string) (bool, error) {
-	var exists bool
+	count, err := gorm.G[User](repo.db).Where("email = ?", email).Count(ctx, "*")
 
-	query := `SELECT EXISTS (
-			SELECT 1 FROM users WHERE email = $1
-		)
-	`
-
-	err := repo.db.QueryRow(ctx, query, email).Scan(&exists)
-
-	return exists, err
+	return count > 0, err
 }
 
 func (repo *Repository) FindUserByEmail(ctx context.Context, email string) (User, error) {
-	var user User
-	query := `SELECT * FROM users WHERE email = $1`
-
-	err := repo.db.QueryRow(ctx, query, email).Scan(
-		&user.ID,
-		&user.Username,
-		&user.Email,
-		&user.PasswordHash,
-		&user.Role,
-		&user.CreatedAt,
-		&user.UpdatedAt,
-	)
-
+	// user, err := repo.db.WithContext(ctx).Where("email = ?", email).Take(&user).Error
+	user, err := gorm.G[User](repo.db).Where("email = ?", email).First(ctx)
 	return user, err
 }
 
@@ -61,61 +48,58 @@ func (repo *Repository) Register(
 	invitationCode string,
 ) error {
 
-	tx, err := repo.db.Begin(ctx)
-
-	if err != nil {
-		return err
-	}
-
-	defer tx.Rollback(context.Background())
-
 	hash := sha256.Sum256([]byte(invitationCode))
 	codeHash := hex.EncodeToString(hash[:])
 
-	// Validate and consume invitation
-	err = tx.QueryRow(ctx, `
-		UPDATE invitations
-		SET used_at = NOW()
-		WHERE code_hash = $1
-		AND email = $2
-		AND used_at IS NULL
-		AND expires_at > NOW()
-		RETURNING role
-	`, codeHash, user.Email).Scan(&user.Role)
+	newUser := *user
+	err := repo.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var invitation invitationResult
+		result := tx.Model(&invitation).
+			Table("invitations").
+			Where("code_hash = ?", codeHash).
+			Where("email = ?", newUser.Email).
+			Where("used_at IS NULL").
+			Where("expires_at > NOW()").
+			Clauses(clause.Returning{
+				Columns: []clause.Column{
+					{Name: "role"},
+				},
+			}).
+			Update("used_at", gorm.Expr("NOW()"))
 
-	if errors.Is(err, pgx.ErrNoRows) {
-		return ErrInvalidInvitation
-	}
+		if result.Error != nil {
+			return result.Error
+		}
+
+		if result.RowsAffected == 0 {
+			return ErrInvalidInvitation
+		}
+
+		newUser.Role = invitation.Role
+
+		result = tx.
+			Select("Username", "Email", "PasswordHash", "Role").
+			Clauses(clause.OnConflict{
+				DoNothing: true,
+			}).
+			Create(&newUser)
+
+		if result.Error != nil {
+			return result.Error
+		}
+
+		if result.RowsAffected == 0 {
+			return ErrUserExists
+		}
+
+		return nil
+	})
 
 	if err != nil {
 		return err
 	}
 
-	// Create user
-	err = tx.QueryRow(ctx, `
-		INSERT INTO users (
-			username,
-			email,
-			password_hash,
-			role
-		)
-		VALUES ($1, $2, $3, $4)
-		ON CONFLICT DO NOTHING
-		RETURNING id
-	`,
-		user.Username,
-		user.Email,
-		user.PasswordHash,
-		user.Role,
-	).Scan(&user.ID)
+	*user = newUser
 
-	if errors.Is(err, pgx.ErrNoRows) {
-		return ErrUserExists
-	}
-
-	if err != nil {
-		return err
-	}
-
-	return tx.Commit(ctx)
+	return nil
 }

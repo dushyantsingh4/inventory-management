@@ -6,11 +6,11 @@ import (
 )
 
 type User struct {
-	ID           int    `json:"id"`
-	Username     string `json:"username"`
-	Email        string `json:"email"`
-	PasswordHash string `json:"-"`
-	Role         role.UserRole
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	ID           int           `json:"id" gorm:"primaryKey"`
+	Username     string        `json:"username"`
+	Email        string        `json:"email"`
+	PasswordHash string        `json:"-"`
+	Role         role.UserRole `json:"role"`
+	CreatedAt    time.Time     `json:"createdAt"`
+	UpdatedAt    time.Time     `json:"updatedAt"`
 }
